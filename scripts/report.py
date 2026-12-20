@@ -50,49 +50,178 @@ RISK={
 "MANKIND":"ROE fell to about 12% after the Bharat Serums acquisition (higher debt); integration and drug-price control risk. Wrong if: margins keep falling or close below SL.",
 "EICHERMOT":"Royal Enfield faces new 350-500cc rivals; export and commodity cost risk; PE about 39. Wrong if: volume growth stalls or ROCE falls below 18%.",
 }
-OUT=os.environ.get("OUT","/mnt/project-files/screener/")
+OUT=os.environ.get("OUT","/mnt/project-files/screener/"); os.makedirs(OUT,exist_ok=True)
+from reportlab.platypus import Flowable
+from reportlab.lib.pagesizes import A4
+# ---------- dark theme ----------
+BG=colors.HexColor('#0B1437'); CARD=colors.HexColor('#141E4A'); CARD2=colors.HexColor('#101A42'); LINE=colors.HexColor('#2A3670')
+TXT=colors.HexColor('#E6E9F5'); MUT=colors.HexColor('#A9B1D6'); RED=colors.HexColor('#FF6B6B'); GRN=colors.HexColor('#4ADE80')
+GOLD=colors.HexColor('#F5C542'); ACC=colors.HexColor('#7C8CFF'); BADGE=colors.HexColor('#E5533D')
 st=getSampleStyleSheet()
-B=ParagraphStyle('b',parent=st['Normal'],fontName='DV',fontSize=7.6,leading=9.6)
-SM=ParagraphStyle('s',parent=B,fontSize=6.6,leading=8)
-H1=ParagraphStyle('h1',parent=st['Title'],fontName='DVB',fontSize=16,leading=20,spaceAfter=4)
-H2=ParagraphStyle('h2',parent=st['Heading2'],fontName='DVB',fontSize=11.5,leading=14,spaceBefore=6,spaceAfter=4,textColor=colors.HexColor('#1F3A5F'))
-def T(data,widths,hdr=colors.HexColor('#1F3A5F'),fs=SM):
+B=ParagraphStyle('b',parent=st['Normal'],fontName='DV',fontSize=8,leading=10.5,textColor=TXT)
+SM=ParagraphStyle('s',parent=B,fontSize=6.4,leading=8,textColor=TXT)
+MU=ParagraphStyle('mu',parent=B,fontSize=7.2,leading=9.5,textColor=MUT)
+H1=ParagraphStyle('h1',parent=B,fontName='DVB',fontSize=20,leading=24,spaceAfter=6,textColor=colors.white)
+H2=ParagraphStyle('h2',parent=B,fontName='DVB',fontSize=13,leading=16,spaceBefore=10,spaceAfter=6,textColor=colors.white)
+def T(data,widths,hdr=None,fs=SM):
     d=[[Paragraph(str(c),fs) for c in row] for row in data]
     t=Table(d,colWidths=widths,repeatRows=1)
-    t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),hdr),('TEXTCOLOR',(0,0),(-1,0),colors.white),('GRID',(0,0),(-1,-1),0.3,colors.HexColor('#B0B7C3')),
-        ('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#F2F5F9')]),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),3),('RIGHTPADDING',(0,0),(-1,-1),3)]))
-    for i in range(len(data[0])): pass
+    t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),CARD2),('LINEBELOW',(0,0),(-1,-1),0.4,LINE),
+        ('ROWBACKGROUNDS',(0,1),(-1,-1),[BG,CARD2]),('VALIGN',(0,0),(-1,-1),'MIDDLE'),('LEFTPADDING',(0,0),(-1,-1),3),('RIGHTPADDING',(0,0),(-1,-1),3),('TOPPADDING',(0,0),(-1,-1),3),('BOTTOMPADDING',(0,0),(-1,-1),3)]))
     return t
-def hdrrow(row): return ["<font color='white'><b>%s</b></font>"%c for c in row]
+def hdrrow(row): return ["<font color='#A9B1D6'><b>%s</b></font>"%c for c in row]
+W=A4[0]-24*mm
+def plan(r):
+    """Trade-plan numbers in the RSI-60 report format."""
+    L=levels(r)
+    if L['tech']:
+        buy=r.bh20*1.002; sl1=L['sl']; sl1lab=f"{(1-sl1/buy)*100:.0f}% rule"
+    else:
+        buy=r.px; sl1=buy*0.90; sl1lab="10%"
+    gap=buy/r.px-1
+    if L['tech'] and r.px>=buy*1.05: status="Extended (>5% above buy)"
+    elif L['tech'] and r.px>=buy: status="Triggered (in buy zone)"
+    elif abs(gap)<=0.10: status="Near (within 10%)"
+    else: status="Far (over 10% away)"
+    return dict(L=L,buy=buy,gap=gap,sl=[sl1,buy*0.80,buy*0.70],sllab=[sl1lab,"20%","30%"],t=[buy*1.5,buy*2,buy*3,buy*5],status=status,
+                score=r.comp*10,must="YES" if L['tech'] else "No",buytxt=(f"{buy:,.1f}" if L['tech'] else f"<font size=5.5>Accumulate zone</font><br/>{min(r.d50,r.px):,.0f}-{r.px:,.0f}"))
+def candles(sym,n=120):
+    rr=json.load(open(f"/tmp/data/{sym}.json"))["chart"]["chart"]["result"][0]; q=rr["indicators"]["quote"][0]
+    x=pd.DataFrame({"t":pd.to_datetime(rr["timestamp"],unit="s"),"o":q["open"],"h":q["high"],"l":q["low"],"c":q["close"]}).dropna()
+    x["d50"]=x.c.rolling(50).mean(); x["d200"]=x.c.rolling(200).mean()
+    return x.iloc[-n:].reset_index(drop=True)
+class StockCard(Flowable):
+    def __init__(self,k,r,bse,w=W,h=128*mm):
+        super().__init__(); self.k,self.r,self.bse,self.w,self.h=k,r,bse,w,h; self.p=plan(r)
+    def wrap(self,*a): return self.w,self.h
+    def draw(self):
+        c=self.canv; r=self.r; p=self.p; w,h=self.w,self.h
+        c.setFillColor(CARD); c.setStrokeColor(LINE); c.roundRect(0,0,w,h,8,fill=1,stroke=1)
+        y=h-12*mm
+        c.setFillColor(colors.white); c.setFont("DVB",14); c.drawString(6*mm,y,r['name'].replace(' Limited','')[:46])
+        badge=f"#{self.k} · Score {p['score']:.1f}/100"; bw=c.stringWidth(badge,"DVB",8)+8*mm
+        c.setFillColor(BADGE); c.roundRect(w-6*mm-bw,y-2*mm,bw,7*mm,3.5*mm,fill=1,stroke=0)
+        c.setFillColor(colors.white); c.setFont("DVB",8); c.drawCentredString(w-6*mm-bw/2,y,badge)
+        c.setFillColor(MUT); c.setFont("DV",7.5)
+        bse=f"BSE ₹{self.bse:,.2f}" if self.bse else "BSE: n/a"
+        meta=f"NSE: {r.sym} · {bse} · {r.industry} · Mcap ₹{r.mcap/1e7:,.0f} Cr · {', '.join(r.which)}"
+        while c.stringWidth(meta,"DV",7.5)>w-12*mm: meta=meta[:-2]
+        c.drawString(6*mm,y-6*mm,meta)
+        # four boxes
+        bx=6*mm; by=h-58*mm; bh=40*mm; gap=3*mm; bw=(w-12*mm-3*gap)/4
+        def box(i,hl=False):
+            x=bx+i*(bw+gap); c.setFillColor(CARD2); c.setStrokeColor(ACC if hl else LINE); c.setLineWidth(1.4 if hl else 0.6)
+            c.roundRect(x,by,bw,bh,6,fill=1,stroke=1); c.setLineWidth(0.6); return x
+        x=box(0); c.setFillColor(MUT); c.setFont("DV",7.5); c.drawString(x+4*mm,by+bh-7*mm,f"CMP ({ASOF})")
+        c.setFillColor(colors.white); c.setFont("DVB",16); c.drawString(x+4*mm,by+bh-16*mm,f"₹{r.px:,.1f}")
+        c.setFillColor(MUT); c.setFont("DV",7); c.drawString(x+4*mm,by+bh-23*mm,p['status'])
+        c.drawString(x+4*mm,by+10*mm,f"50 DMA ₹{r.d50:,.0f}"); c.drawString(x+4*mm,by+5*mm,f"200 DMA ₹{r.d200:,.0f}")
+        x=box(1,True)
+        if p['L']['tech']:
+            c.setFillColor(MUT); c.setFont("DV",7.5); c.drawString(x+4*mm,by+bh-7*mm,"Buy above (pivot)")
+            c.setFillColor(colors.white); c.setFont("DVB",16); c.drawString(x+4*mm,by+bh-16*mm,f"₹{p['buy']:,.1f}")
+            c.setFillColor(MUT); c.setFont("DV",7); c.drawString(x+4*mm,by+bh-23*mm,f"{p['gap']*100:+.1f}% from CMP")
+            c.drawString(x+4*mm,by+6*mm,"on volume ≥1.4x 50-day avg")
+        else:
+            c.setFillColor(MUT); c.setFont("DV",7.5); c.drawString(x+4*mm,by+bh-7*mm,"Accumulate zone")
+            c.setFillColor(colors.white); c.setFont("DVB",12.5); c.drawString(x+4*mm,by+bh-16*mm,f"₹{min(r.d50,r.px):,.0f}-{r.px:,.0f}")
+            c.setFillColor(MUT); c.setFont("DV",7); c.drawString(x+4*mm,by+bh-23*mm,"2-3 tranches, 50 DMA to CMP")
+            c.drawString(x+4*mm,by+6*mm,"long-term quality pick")
+        x=box(2); c.setFont("DV",7.5)
+        for i,(lab,v) in enumerate(zip(p['sllab'],p['sl'])):
+            yy=by+bh-8*mm-i*7*mm; c.setFillColor(MUT); c.drawString(x+4*mm,yy,f"SL{i+1} {lab}"); c.setFillColor(RED); c.setFont("DVB",8); c.drawRightString(x+bw-4*mm,yy,f"₹{v:,.1f}"); c.setFont("DV",7.5)
+        c.setFillColor(RED if p['must']=="YES" else MUT); c.setFont("DVB",7.5)
+        c.drawString(x+4*mm,by+5*mm,"SL1 MANDATORY" if p['must']=="YES" else "SL not mandatory")
+        x=box(3); c.setFont("DV",7.5)
+        for i,(lab,v) in enumerate(zip(["T1 1.5x","T2 2x","T3 3x","T4 5x"],p['t'])):
+            yy=by+bh-8*mm-i*7*mm; c.setFillColor(MUT); c.drawString(x+4*mm,yy,lab); c.setFillColor(GRN); c.setFont("DVB",8); c.drawRightString(x+bw-4*mm,yy,f"₹{v:,.1f}"); c.setFont("DV",7.5)
+        c.setFillColor(MUT); c.setFont("DV",6.3); c.drawString(x+4*mm,by+5*mm,"reference levels, not forecasts")
+        # chart
+        cx,cy,cw,ch=6*mm,14*mm,w-12*mm,by-cy-4*mm if False else (by-18*mm)
+        x_=candles(r.sym); lo=min(x_.l.min(),p['sl'][0],x_.d50.min(),x_.d200.min())*0.98; hi=max(x_.h.max(),p['buy'],x_.d50.max(),x_.d200.max())*1.02
+        Y=lambda v: cy+(v-lo)/(hi-lo)*ch
+        c.setStrokeColor(LINE); c.setLineWidth(0.3)
+        for g in np.linspace(lo,hi,5):
+            c.line(cx+12*mm,Y(g),cx+cw,Y(g)); c.setFillColor(MUT); c.setFont("DV",5.5); c.drawString(cx,Y(g)-1.5,f"{g:,.0f}")
+        n=len(x_); step=(cw-14*mm)/n; x0=cx+13*mm
+        for i,row in x_.iterrows():
+            xx=x0+i*step+step/2; up=row.c>=row.o; col=GRN if up else RED
+            c.setStrokeColor(col); c.setLineWidth(0.5); c.line(xx,Y(row.l),xx,Y(row.h))
+            c.setFillColor(col); bt,bb=Y(max(row.o,row.c)),Y(min(row.o,row.c)); c.rect(xx-step*0.32,bb,step*0.64,max(bt-bb,0.4),fill=1,stroke=0)
+        for col_,key in [(GOLD,"d50"),(ACC,"d200")]:
+            pts=[(x0+i*step+step/2,Y(v)) for i,v in enumerate(x_[key]) if v==v]
+            c.setStrokeColor(col_); c.setLineWidth(0.7)
+            for a,b in zip(pts,pts[1:]): c.line(a[0],a[1],b[0],b[1])
+        c.setDash(3,2); c.setLineWidth(0.8)
+        c.setStrokeColor(ACC); c.line(x0,Y(p['buy']),cx+cw,Y(p['buy'])); c.setStrokeColor(RED); c.line(x0,Y(p['sl'][0]),cx+cw,Y(p['sl'][0])); c.setDash()
+        c.setFont("DVB",6.5); c.setFillColor(ACC); c.drawString(x0+2*mm,Y(p['buy'])+1.5,("Buy above " if p['L']['tech'] else "CMP ")+f"{p['buy']:,.0f}")
+        c.setFillColor(RED); c.drawString(x0+2*mm,Y(p['sl'][0])-7,f"SL1 {p['sl'][0]:,.0f}")
+        c.setFillColor(MUT); c.setFont("DV",6); c.drawRightString(cx+cw,cy-4*mm,f"Last {n} sessions to {ASOF} · gold = 50 DMA · blue = 200 DMA")
+        c.setFont("DV",6.6); c.setFillColor(TXT)
+        risk=RISK.get(r.sym,"")
+        from reportlab.lib.utils import simpleSplit
+        for i,ln in enumerate(simpleSplit("Risk: "+risk,"DV",6.6,w-12*mm)[:2]): c.drawString(6*mm,7.5*mm-i*3*mm,ln)
 story=[]
-W=landscape(A4)[0]-24*mm
-story.append(Paragraph("10 Legendary Investor Rules - NSE/BSE Screen & Top 10 Ideas",H1))
-story.append(Paragraph(f"<b>Prices (CMP) as of close {ASOF}</b> &nbsp;|&nbsp; Report generated {dt.date.today().strftime("%d-%b-%Y")} &nbsp;|&nbsp; Universe: {len(df)} liquid NSE/BSE stocks (Nifty 200 + popular mid/small caps) &nbsp;|&nbsp; Nifty 50: {mkt['nifty']:,.0f} (50 DMA {mkt['n50']:,.0f}, 200 DMA {mkt['n200']:,.0f}) - market in <b>{'uptrend' if mkt['up'] else 'downtrend'}</b>.",B))
-story.append(Paragraph("<b>Educational research only - not investment advice.</b> Sources: Yahoo Finance chart API (NSE '.NS' and BSE '.BO' prices, daily OHLCV) and Yahoo Finance fundamentals-timeseries (company filings, FY2023-FY2026 annual + last 5 quarters). Every number below comes from those sources; 'n/a' = data not available. Verify on NSE/BSE/Screener before acting.",B))
-story.append(Spacer(1,4))
-story.append(Paragraph("1. Top 10 stock ideas (stocks passing the most investor rule-sets, in an uptrend, max 2 per sector)",H2))
-rows=[hdrrow(["#","Stock (NSE code)","NSE CMP ₹","BSE CMP ₹","Mcap ₹ cr","Investor rule-sets fully passed","Style","Buy level","Stop-loss mandatory?","Stop-loss ₹","Target / exit","Holding"])]
-csvrows=[]
+favs=[]
+rows_plan=[]
+bsemap={}
 for k,(_,r) in enumerate(P.iterrows(),1):
-    L=levels(r); b=bse_px(r.sym)
+    bsemap[r.sym]=bse_px(r.sym)
+Pp=P.copy(); Pp['score']=Pp.comp*10
+order=Pp.sort_values('score',ascending=False)
+story.append(Paragraph("Best NSE + BSE ideas from 10 legendary investors' rules",H1))
+story.append(Paragraph(f"Week of {dt.date.today().isoformat()}. {len(df)} liquid NSE/BSE stocks scanned against the buy rules of Lynch, Fisher, Buffett/Munger, O'Neil, Darvas, Minervini, Jhunjhunwala, Damani, Mayer and Livermore. Top 10 in an uptrend (above 200 DMA), max 2 per sector, scored out of 100 (= share of all 10 investors' rules passed). Nifty 50 {mkt['nifty']:,.0f} - market {'in uptrend' if mkt['up'] else 'in downtrend'}.",B))
+story.append(Paragraph(f"Prices to {ASOF}, Yahoo Finance. Research ideas, not investment advice. Targets are reference levels, not forecasts.",MU))
+near=[ (k,r) for k,(_,r) in enumerate(order.iterrows(),1) if plan(r)['status'].startswith(("Near","Triggered"))]
+fav=near[:2] if len(near)>=2 else [(k,r) for k,(_,r) in enumerate(order.iterrows(),1)][:2]
+story.append(Paragraph("My 2 favourites this week",H2))
+class FavCard(Flowable):
+    def __init__(self,r,w,h=40*mm): super().__init__(); self.r,self.w,self.h=r,w,h; self.p=plan(r)
+    def wrap(self,*a): return self.w,self.h
+    def draw(self):
+        c=self.canv; r=self.r; p=self.p
+        c.setFillColor(CARD2); c.setStrokeColor(GOLD); c.setLineWidth(1.4); c.roundRect(0,0,self.w,self.h,7,fill=1,stroke=1)
+        c.setFillColor(GOLD); c.setFont("DVB",11); c.drawString(5*mm,self.h-9*mm,"★ "+r['name'].replace(' Limited','')[:30])
+        c.setFillColor(MUT); c.setFont("DV",7); c.drawString(5*mm,self.h-14*mm,f"{r.sym}.NS · score {p['score']:.1f} · {', '.join(r.which)}"[:70])
+        c.setFillColor(TXT); c.setFont("DV",8)
+        bt=f"Buy above ₹{p['buy']:,.1f}" if p['L']['tech'] else f"Accumulate ₹{min(r.d50,r.px):,.0f}-{r.px:,.0f}"
+        c.drawString(5*mm,self.h-20*mm,f"CMP ₹{r.px:,.1f} · {bt} ({p['status'].split(' (')[0]})")
+        c.drawString(5*mm,self.h-25.5*mm,"SL ₹"+" / ".join(f"{v:,.1f}" for v in p['sl'])+("  (SL1 mandatory)" if p['must']=="YES" else "  (not mandatory)"))
+        c.drawString(5*mm,self.h-31*mm,"Targets ₹"+" / ".join(f"{v:,.0f}" for v in p['t']))
+        c.setFillColor(MUT); c.setFont("DV",6.6)
+        roe=list(r.roe.values())[-1] if r.roe else None
+        c.drawString(5*mm,4.5*mm,f"{abs(p['gap'])*100:.1f}% {'below' if p['gap']>0 else 'above'} buy level, ROE {pc(roe)}, D/E {f1(r.de)}, latest qtr profit {pc(r.qyoy)}, RS {r.rs:.0f}"[:90])
+fw=(W-4*mm)/2
+ft=Table([[FavCard(fav[0][1],fw),FavCard(fav[1][1],fw)]],colWidths=[fw+2*mm,fw+2*mm]); ft.setStyle(TableStyle([('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0)]))
+story.append(ft)
+story.append(Paragraph("Trade plan at a glance (₹)",H2))
+fx=lambda v: f"{v:,.0f}" if v>=1000 else f"{v:,.1f}"
+rows=[hdrrow(["Stock","Scr","CMP","Buy above","SL1 rule","SL2 20%","SL3 30%","T1 1.5x","T2 2x","T3 3x","T4 5x","SL must?","Status"])]
+favsyms={f[1].sym for f in fav}
+csvrows=[]
+for k,(_,r) in enumerate(order.iterrows(),1):
+    p=plan(r); L=p['L']; b=bsemap[r.sym]
+    star="<font color='#F5C542'>★</font> " if r.sym in favsyms else ""
+    rows.append([f"{star}{r['name'].replace(' Limited','')}<br/><font color='#A9B1D6'>{r.sym}.NS</font>",f"{p['score']:.1f}",f"{r.px:,.1f}",f"<b>{p['buytxt']}</b>"]+
+        [f"<font color='#FF6B6B'>{fx(v)}</font>" for v in p['sl']]+[f"<font color='#4ADE80'>{fx(v)}</font>" for v in p['t']]+
+        [("<font color='#FF6B6B'><b>YES</b></font>" if p['must']=="YES" else "No"),p['status']])
     hold=HOLD[[i for i in r.which if i in TECH][0]] if L['tech'] else HOLD[r.which[0]]
-    rows.append([k,f"<b>{r['name'].replace(' Limited','')}</b><br/>({r.sym})",f"{r.px:,.2f}",f"{b:,.2f}" if b else "n/a (NSE only)",f0(r.mcap/1e7),", ".join(r.which)+f"<br/><font size=5.5>composite score {r.comp:.1f}/10</font>",
-        "Breakout / momentum" if L['tech'] else "Long-term quality",L['buy'],("<b><font color='#B00020'>YES</font></b> - momentum rules (O'Neil/Minervini) require it" if L['tech'] else "<b>No</b> - per Fisher/Mayer rules exit on thesis break; optional review level shown"),
-        f"₹{f0(L['sl'])} ({L['slp']*100:.0f}% risk)" if L['tech'] else f"Optional review: weekly close < ₹{f0(L['sl'])}",L['tgt'],hold])
-    csvrows.append(dict(rank=k,stock=r['name'],nse_code=r.sym,nse_cmp=round(r.px,2),bse_cmp=b,asof=ASOF,mcap_cr=round(r.mcap/1e7),sector=r.sector,rule_sets_passed="; ".join(r.which),style="Breakout" if L['tech'] else "Long-term",buy_level=L['buy'],sl_mandatory="Yes" if L['tech'] else "No",stop_loss=round(L['sl'],1),target_exit=L['tgt'],holding=hold,
+    csvrows.append(dict(rank=k,stock=r['name'],nse_code=r.sym,nse_cmp=round(r.px,2),bse_cmp=b,asof=ASOF,mcap_cr=round(r.mcap/1e7),sector=r.sector,rule_sets_passed="; ".join(r.which),score=round(p['score'],1),style="Breakout" if L['tech'] else "Long-term",buy_level=L['buy'],buy_above=round(p['buy'],1),sl_mandatory="Yes" if L['tech'] else "No",stop_loss=round(L['sl'],1),sl1=round(p['sl'][0],1),sl2=round(p['sl'][1],1),sl3=round(p['sl'][2],1),t1=round(p['t'][0],1),t2=round(p['t'][1],1),t3=round(p['t'][2],1),t4=round(p['t'][3],1),status=p['status'],target_exit=L['tgt'],holding=hold,
         roe_latest=round(list(r.roe.values())[-1],3) if r.roe else None,roce_latest=round(list(r.roce.values())[-1],3) if r.roce else None,pe=round(r.pe,1) if r.pe==r.pe else None,de=round(r.de,2) if r.de==r.de else None,rs_rank=round(r.rs)))
-story.append(T(rows,[6*mm,30*mm,16*mm,17*mm,15*mm,34*mm,18*mm,36*mm,30*mm,24*mm,30*mm,13*mm]))
+story.append(T(rows,[31*mm,9*mm,13*mm,19*mm,12*mm,12*mm,12*mm,12*mm,12*mm,12*mm,12*mm,10*mm,20*mm]))
 story.append(Spacer(1,3))
-story.append(Paragraph("<b>How levels are set.</b> Breakout picks: pivot = highest high of the prior 20 sessions; buy within 5% above pivot, never chase further; stop = max(8% below entry, just under the 20-day box low) - the O'Neil 7-8% / Minervini 5-10% rule. Long-term picks: accumulate between 50 DMA and CMP; Buffett/Fisher/Mayer/Damani do not use price stops, so the stop is marked not mandatory and a 'review' level (5% under 200 DMA) is shown only as a prompt to re-check the thesis. Position size for breakout trades: risk 1.25-2.5% of capital per trade (Minervini).",SM))
+story.append(Paragraph("SL1 = the investor-rule stop: for breakout picks (O'Neil/Minervini/Darvas/Livermore) it is max(8% below entry, under the 20-day box low) and is <b>mandatory</b>; for long-term quality picks (Buffett/Fisher/Mayer/Lynch/Damani) exits are thesis-based, so stops are a reference only. SL2/SL3 and T1-T4 follow the 20/30% and 1.5x-5x ladder. Buy above = prior 20-session high (pivot) + 0.2%; only valid on volume ≥1.4x the 50-day average. Status: Near = CMP within 10% of the buy level.",MU))
 story.append(PageBreak())
-story.append(Paragraph("2. Key numbers, risks and what would prove each pick wrong (Task D)",H2))
-rows=[hdrrow(["Stock","ROE FY23-26","ROCE latest","D/E","Sales CAGR 3y","Profit CAGR 3y","Latest qtr profit yoy","PE (TTM)","PEG","RS rank","% from 52w high","Risks / thesis breaker"])]
-for _,r in P.iterrows():
-    rows.append([f"<b>{r.sym}</b>"," / ".join(pc(v) for v in r.roe.values()),pc(list(r.roce.values())[-1]) if r.roce else "n/a (fin.)",f1(r.de) if r.sector!="Financial Services" else "n/a (fin.)",pc(r.rev_cagr),pc(r.ni_cagr),pc(r.qyoy),f1(r.pe),f1(r.peg),f0(r.rs),f"-{(r.h52-r.px)/r.h52*100:.1f}%",RISK.get(r.sym,"")])
-story.append(T(rows,[19*mm,30*mm,15*mm,12*mm,15*mm,15*mm,17*mm,13*mm,11*mm,12*mm,15*mm,95*mm]))
-story.append(Paragraph(f"Fundamentals: latest fiscal year in data (mostly FY ending Mar-2026). Profit growth is used as the EPS-growth proxy (share counts stable, dilution checked separately). RS rank = percentile of weighted 3/6/9/12-month return within the {len(df)}-stock universe.",SM))
-# Pass count table
-story.append(Paragraph("3. Rule pass-count table - stocks appearing under multiple investors (Task C)",H2))
+for k,(_,r) in enumerate(order.iterrows(),1):
+    story.append(StockCard(k,r,bsemap[r.sym])); story.append(Spacer(1,6*mm))
+story.append(PageBreak())
+story.append(Paragraph("Key numbers, risks and what would prove each pick wrong",H2))
+rows=[hdrrow(["Stock","ROE FY23-26","ROCE","D/E","Sales CAGR","Profit CAGR","Qtr profit yoy","PE","PEG","RS","Risks / thesis breaker"])]
+for _,r in order.iterrows():
+    rows.append([f"<b>{r.sym}</b>"," / ".join(pc(v) for v in r.roe.values()),pc(list(r.roce.values())[-1]) if r.roce else "n/a",f1(r.de) if r.sector!="Financial Services" else "n/a",pc(r.rev_cagr),pc(r.ni_cagr),pc(r.qyoy),f1(r.pe),f1(r.peg),f0(r.rs),RISK.get(r.sym,"")])
+story.append(T(rows,[21*mm,24*mm,10*mm,9*mm,11*mm,11*mm,12*mm,10*mm,9*mm,8*mm,61*mm]))
+story.append(Paragraph(f"Fundamentals: latest fiscal year in source (mostly FY ending Mar-2026). Profit growth is the EPS-growth proxy. RS = percentile of weighted 3/6/9/12-month return within the {len(df)}-stock universe.",MU))
+story.append(PageBreak()); story.append(Paragraph("Rule pass-count table - stocks appearing under multiple investors",H2))
 S2=S.sort_values(['full','comp'],ascending=False).head(25)
 short={"Peter Lynch":"Lyn","Philip Fisher":"Fis","Buffett/Munger":"Buf","O'Neil CAN SLIM":"ONe","Darvas":"Dar","Minervini":"Min","Jhunjhunwala":"RJ","Damani":"RKD","Chris Mayer":"May","Livermore":"Liv"}
 rows=[hdrrow(["Stock","Sector","CMP ₹"]+[short[i] for i in inv]+["Full passes","Score"])]
@@ -100,13 +229,13 @@ for _,r in S2.iterrows():
     cells=[]
     for i in inv:
         n=len(res[r.sym][i]); p=r[i+'_p']
-        cells.append(("<b><font color='#0B7A3B'>✔ %d/%d</font></b>" if r[i+'_all'] else "%d/%d")%(p,n))
+        cells.append(("<b><font color='#4ADE80'>✔ %d/%d</font></b>" if r[i+'_all'] else "%d/%d")%(p,n))
     rows.append([r.sym,r.sector,f"{r.px:,.1f}"]+cells+[int(r.full),f"{r.comp:.1f}"])
-story.append(T(rows,[24*mm,30*mm,15*mm]+[17*mm]*10+[15*mm,12*mm]))
+story.append(T(rows,[20*mm,26*mm,13*mm]+[11*mm]*10+[9*mm,8*mm]))
 story.append(Paragraph("✔ = all evaluable rules of that investor passed (needs at least N-1 rules with data). x/y = rules passed / rules in set. Lyn=Lynch, Fis=Fisher, Buf=Buffett/Munger, ONe=O'Neil, Dar=Darvas, Min=Minervini, RJ=Jhunjhunwala, RKD=Damani, May=Mayer, Liv=Livermore.",SM))
 story.append(PageBreak())
 # Task B: per investor top 10
-story.append(Paragraph("4. Top 10 current candidates per investor (Task B)",H2))
+story.append(Paragraph("Top 10 current candidates per investor",H2))
 for i in inv:
     sub=S.copy()
     sub['p']=sub[i+'_p']; n=len(next(iter(res.values()))[i])
@@ -118,9 +247,9 @@ for i in inv:
         passed="; ".join(a for a,v in o if v); failed="; ".join(a+(" (n/a)" if v is None else "") for a,v in o if not v)
         esc=lambda x:x.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
         rows.append([r['name'].replace(' Limited',''),r.sym,f0(r.mcap/1e7),f"{r.px:,.1f}",f"<b>{r.p}/{n}</b> {esc(passed)}",esc(failed) or "-",L['buy'],(f"₹{f0(L['sl'])} (mandatory)" if L['tech'] else "Thesis-based (not mandatory)"),EXIT[i],HOLD[i]])
-    story.append(KeepTogether([Paragraph(f"<b>{i}</b>",B),T(rows,[32*mm,20*mm,15*mm,15*mm,50*mm,42*mm,38*mm,24*mm,26*mm,14*mm]),Spacer(1,5)]))
+    story.append(KeepTogether([Paragraph(f"<b>{i}</b>",B),T(rows,[23*mm,17*mm,11*mm,11*mm,33*mm,21*mm,22*mm,14*mm,24*mm,10*mm]),Spacer(1,5)]))
 story.append(PageBreak())
-story.append(Paragraph("5. Verification of the investors' example stocks (Task A)",H2))
+story.append(Paragraph("Verification of the investors' example stocks",H2))
 H={(h['inv'],h['sym'].split('.')[0]):h for h in hist}
 def hx(inv_,s):
     h=H.get((inv_,s)); return (h['entry'],h['exit'],f"{h['mult']:,.0f}x") if h and 'mult' in h else None
@@ -147,9 +276,9 @@ rows=[hdrrow(["Investor","Example","Public account (entry / holding)","Entry →
 for a,b,c,d,e in ex:
     if isinstance(d,tuple): rows.append([a,b,c,f"{d[0]} → {d[1]}",d[2],e])
     else: rows.append([a,b,c,"n/a","n/a",e])
-story.append(T(rows,[26*mm,34*mm,70*mm,32*mm,28*mm,80*mm]))
+story.append(T(rows,[20*mm,24*mm,46*mm,26*mm,18*mm,52*mm]))
 story.append(Paragraph("Multiples use Yahoo Finance split- and dividend-adjusted monthly closes; they approximate the stock's move over the period, not the investor's actual realised return. Western examples are for calibration only.",SM))
-story.append(Paragraph("6. Method notes - how each rule was turned into data",H2))
+story.append(Paragraph("Method notes - how each rule was turned into data",H2))
 notes=["<b>Lynch</b>: PEG = TTM P/E ÷ 3-yr profit CAGR; D/E < 0.5 (skipped for banks/NBFCs); profit growth ≥ 20%; mcap < ₹1 lakh cr. 'Understandable business' is judgment - not scored.",
 "<b>Fisher</b>: 3-yr sales CAGR ≥ 15%; op margin ≥ 15%; share count up < 5% in 3 yrs; profit growth ≥ 12%. R&D and management quality: data not available - not scored.",
 "<b>Buffett/Munger</b>: ROE & ROCE > 15% in every year available (only 4 yrs in source, not 10); D/E < 0.5; FCF positive all years; price < conservative intrinsic value = EPS × (8.5 + 2g) × 4.4 / 7.3 (Graham, India AAA yield ~7.3%, g capped 15%). Moat: judgment.",
@@ -159,16 +288,17 @@ notes=["<b>Lynch</b>: PEG = TTM P/E ÷ 3-yr profit CAGR; D/E < 0.5 (skipped for 
 "<b>Jhunjhunwala</b>: consumer / financial / healthcare sector; mcap > ₹20k cr; ROE > 15%; op margin ≥ 15%; price 10-30% below 52w high (buy on correction). Promoter strength: judgment.",
 "<b>Damani</b>: simple-business sectors; FCF positive all years; D/E < 0.3; ROE > 15%; mcap < ₹25k cr (low attention). <b>Mayer</b>: ROCE & ROE > 18%; sales CAGR ≥ 15%; mcap < ₹25k cr. <b>Livermore</b>: price > 50 DMA > 200 DMA; 40-day range ≤ 20%; at/above 20-day pivot; volume confirmation."]
 for n_ in notes: story.append(Paragraph(n_,SM))
-story.append(Paragraph("7. Limitations (Task E)",H2))
+story.append(Paragraph("Limitations",H2))
 lim=f"<b>Universe:</b> {len(df)} liquid stocks, not all ~5,000 NSE/BSE listings (the full NSE list was not downloadable from this environment); small illiquid names are excluded. <b>Data depth:</b> only 4 annual and ~5 quarterly periods were available, so the Buffett '10-year ROE' and Fisher/Mayer long-run tests use 4 years. Yahoo 'total debt' includes leases (and gold loans for jewellers), which can overstate D/E. <b>Survivorship bias:</b> the universe is today's listed winners; example stocks are famous because they succeeded. <b>Liquidity risk:</b> small caps like PARAS/ASTRAMICRO can gap through stops. <b>Qualitative rules</b> (moat, management, promoter quality) are not scored. <b>Past results do not predict future results.</b> Prices move daily - refresh CMP before any decision."
 story.append(Paragraph(lim,SM))
-story.append(Paragraph("8. CSV (top 10) - also attached as top10_picks.csv",H2))
+story.append(Paragraph("CSV (top 10) - also attached as top10_picks.csv",H2))
 keys=list(csvrows[0].keys())
 csvtxt=[",".join(keys)]+[",".join('"%s"'%str(c.get(k,"")).replace('"',"'") for k in keys) for c in csvrows]
-for line in csvtxt: story.append(Paragraph(line.replace("&","&amp;").replace("<","&lt;"),ParagraphStyle('m',parent=SM,fontName='DV',fontSize=5.6,leading=7)))
-doc=SimpleDocTemplate(OUT+f"Top10_Investor_Rules_NSE_BSE_{ASOF.replace('-','')}.pdf",pagesize=landscape(A4),leftMargin=12*mm,rightMargin=12*mm,topMargin=10*mm,bottomMargin=10*mm,title="10 Investor Rules - NSE/BSE Top 10",author="Claude (research)")
+for line in csvtxt: story.append(Paragraph(line.replace("&","&amp;").replace("<","&lt;"),ParagraphStyle('m',parent=SM,fontName='DV',fontSize=5,leading=6.2)))
+doc=SimpleDocTemplate(OUT+f"Top10_Investor_Rules_NSE_BSE_{ASOF.replace('-','')}.pdf",pagesize=A4,leftMargin=12*mm,rightMargin=12*mm,topMargin=10*mm,bottomMargin=10*mm,title="10 Investor Rules - NSE/BSE Top 10",author="Claude (research)")
 def foot(c,d):
-    c.setFont("DV",6.5); c.setFillColor(colors.grey)
+    c.setFillColor(BG); c.rect(0,0,A4[0],A4[1],fill=1,stroke=0)
+    c.setFont("DV",6.5); c.setFillColor(MUT)
     c.drawString(12*mm,6*mm,f"Educational research only - not investment advice. Data: Yahoo Finance (NSE/BSE), as of {ASOF}. Page {d.page}")
 doc.build(story,onFirstPage=foot,onLaterPages=foot)
 with open(OUT+"top10_picks.csv","w",newline="") as fh:
