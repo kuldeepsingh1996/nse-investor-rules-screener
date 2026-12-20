@@ -4,11 +4,13 @@ import os, glob, sys, html, json, urllib.request, uuid
 import pandas as pd
 OUT=os.environ.get("OUT","output/"); HIST=os.environ.get("HIST","history/")
 tok=os.environ.get("TELEGRAM_BOT_TOKEN"); chat=os.environ.get("TELEGRAM_CHAT_ID")
-if not tok or not chat:
+DRY=os.environ.get("DRY_RUN")
+if (not tok or not chat) and not DRY:
     print("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set - skipping alert"); sys.exit(0)
 C=pd.read_csv(OUT+"top10_picks.csv")
 prev=sorted(glob.glob(HIST+"*_top10.csv"))
-prev=[p for p in prev if not p.endswith(C["asof"].iloc[0]+"_top10.csv")]
+iso=str(pd.to_datetime(C["asof"].iloc[0]).date())
+prev=[p for p in prev if os.path.basename(p)<iso+"_top10.csv"]
 old=set(pd.read_csv(prev[-1]).nse_code) if prev else set()
 new=set(C.nse_code)
 ev=open(OUT+"eval_summary.md").read() if os.path.exists(OUT+"eval_summary.md") else ""
@@ -18,12 +20,14 @@ lines=[f"<b>Weekly 10-Investor Screen</b> (CMP as of {e(C['asof'].iloc[0])})",""
 for r in C.itertuples():
     sl=f"SL ₹{r.stop_loss:,.0f} (mandatory)" if r.sl_mandatory=="Yes" else f"SL not mandatory (review &lt; ₹{r.stop_loss:,.0f})"
     tag=" 🆕" if old and r.nse_code not in old else ""
-    lines.append(f"{r.rank}. <b>{e(r.nse_code)}</b>{tag} ₹{r.nse_cmp:,.2f}\n   Buy: {e(r.buy_level)}\n   {sl}")
+    lines.append(f"{r.rank}. <b>{e(r.nse_code)}</b>{tag} ₹{r.nse_cmp:,.2f}\n   {e(r.buy_level)}\n   {sl}")
 if old:
     dropped=sorted(old-new)
     lines+=["",f"Dropped vs last week: {e(', '.join(dropped)) if dropped else 'none'}"]
 lines+=["",e(rate),"<i>Educational research only - not investment advice.</i>"]
 text="\n".join(lines)
+if DRY:
+    print(text); sys.exit(0)
 def call(method, data=None, files=None):
     url=f"https://api.telegram.org/bot{tok}/{method}"
     if files:

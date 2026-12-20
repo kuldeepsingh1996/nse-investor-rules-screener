@@ -28,7 +28,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Save this week's picks to history
         run: |
-          ASOF=$(python -c "import pandas as pd;print(pd.read_csv('output/top10_picks.csv')['asof'][0])")
+          ASOF=$(python -c "import pandas as pd;print(pd.to_datetime(pd.read_csv('output/top10_picks.csv')['asof'][0]).date())")
           cp output/top10_picks.csv "history/${ASOF}_top10.csv"
           cp evals/results/*.md history/ 2>/dev/null || true
           git config user.name "screener-bot"; git config user.email "screener-bot@users.noreply.github.com"
