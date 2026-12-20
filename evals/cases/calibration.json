@@ -1,0 +1,74 @@
+[
+ {
+  "id": "tcs-buffett-roe",
+  "sym": "TCS",
+  "investor": "Buffett/Munger",
+  "rule": "ROE>15% every yr available",
+  "expect": true,
+  "why": "TCS ROE ~46-51% every year FY23-26"
+ },
+ {
+  "id": "hdfcbank-roce-na",
+  "sym": "HDFCBANK",
+  "investor": "Buffett/Munger",
+  "rule": "ROCE>15% every yr",
+  "expect": null,
+  "why": "ROCE/D-E not meaningful for banks: must be n/a, not fail"
+ },
+ {
+  "id": "hdfcbank-lynch-de-na",
+  "sym": "HDFCBANK",
+  "investor": "Peter Lynch",
+  "rule": "D/E<0.5",
+  "expect": null,
+  "why": "bank leverage must be skipped"
+ },
+ {
+  "id": "vst-damani-fcf",
+  "sym": "VSTIND",
+  "investor": "Damani",
+  "rule": "FCF positive all yrs",
+  "expect": false,
+  "why": "2026-12-20 corrected: first version assumed True. Yahoo data shows FY23 FCF -222 cr (capex year), so 'FCF positive all yrs' must FAIL. Engine was right, the case was wrong."
+ },
+ {
+  "id": "vst-damani-bs",
+  "sym": "VSTIND",
+  "investor": "Damani",
+  "rule": "Strong B/S (D/E<0.3 or net cash)",
+  "expect": true,
+  "why": "debt-free"
+ },
+ {
+  "id": "titan-rj-theme",
+  "sym": "TITAN",
+  "investor": "Jhunjhunwala",
+  "rule": "India consumption/finance/health theme",
+  "expect": true,
+  "why": "RJ example stock; consumer"
+ },
+ {
+  "id": "crisil-rj-roe",
+  "sym": "CRISIL",
+  "investor": "Jhunjhunwala",
+  "rule": "ROE>15% latest",
+  "expect": true,
+  "why": "RJ example; ROE ~25%"
+ },
+ {
+  "id": "dmart-mayer-smallcap",
+  "sym": "DMART",
+  "investor": "Chris Mayer",
+  "rule": "Small cap (<Rs25k cr)",
+  "expect": false,
+  "why": "DMart is a >2 lakh cr large cap today"
+ },
+ {
+  "id": "market-uptrend",
+  "sym": "RELIANCE",
+  "investor": "O'Neil CAN SLIM",
+  "rule": "Market uptrend (Nifty>50&200DMA)",
+  "expect": "nifty",
+  "why": "must equal live Nifty test, same for every stock"
+ }
+]

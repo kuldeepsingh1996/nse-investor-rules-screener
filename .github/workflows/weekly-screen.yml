@@ -1,0 +1,37 @@
+name: Weekly screen + Telegram alert
+on:
+  schedule:
+    - cron: "0 11 * * 5"   # Fridays 11:00 UTC = 4:30 PM IST, after NSE close (GitHub may start it a few minutes late)
+  workflow_dispatch: {}     # "Run workflow" button for a manual run
+permissions:
+  contents: write
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-dejavu-core poppler-utils
+          pip install -q -r requirements.txt
+      - name: Run screen and evals
+        run: bash scripts/run_screen.sh
+        env: { OUT: output/ }
+      - name: Send Telegram alert
+        run: python scripts/telegram_alert.py
+        env:
+          OUT: output/
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Save this week's picks to history
+        run: |
+          ASOF=$(python -c "import pandas as pd;print(pd.read_csv('output/top10_picks.csv')['asof'][0])")
+          cp output/top10_picks.csv "history/${ASOF}_top10.csv"
+          cp evals/results/*.md history/ 2>/dev/null || true
+          git config user.name "screener-bot"; git config user.email "screener-bot@users.noreply.github.com"
+          git add history && git commit -m "Weekly screen ${ASOF}" && git push || echo "nothing to commit"
+      - uses: actions/upload-artifact@v4
+        with: { name: weekly-report, path: output/ }

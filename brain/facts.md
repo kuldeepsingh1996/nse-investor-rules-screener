@@ -1,0 +1,11 @@
+# facts.md - true things agents may rely on (dated)
+- 2026-12-19: Data source that works from this environment: Yahoo Finance
+  - prices: query1.finance.yahoo.com/v8/finance/chart/<SYM>.NS (NSE) or .BO (BSE)
+  - fundamentals: query1.finance.yahoo.com/ws/fundamentals-timeseries/... (no crumb needed)
+  - use annualOperatingRevenue (annualTotalRevenue is empty for Indian stocks); NetIncomeCommonStockholders as EPS proxy.
+  - only 4 annual years + ~5 quarters available (quarters can have gaps).
+  - sector/industry from query1 /v1/finance/search.
+- 2026-12-19: NSE EQUITY_L.csv (archives.nseindia.com) returns 503 here, so the universe is a curated list (skills/.../scripts/universe.txt, ~370 names).
+- 2026-12-19: Renamed tickers: ZOMATO->ETERNAL, MCDOWELL-N->UNITDSPR, KALPATPOWR->KPIL, TATAMOTORS->TMPV/TMCV. LTIM, BIRLASOFT, GUJGASLTD, ANANDRATHA, SUVENPHAR failed to fetch.
+- 2026-12-19: Yahoo TotalDebt includes leases and gold loans, so D/E is overstated for jewellers (e.g. Titan 1.95).
+- 2026-12-19: BSE Ltd itself is not listed on BSE, so it has no .BO price.

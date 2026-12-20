@@ -1,0 +1,3 @@
+# Eval log (one line per change: what was tried, what happened)
+- 2026-12-20: First run 17/18. vst-damani-fcf failed. Checked raw data: VST FY23 FCF = -222 cr (capex). Case expectation was my assumption, not data -> corrected the case (documented). Engine unchanged. Rerun 18/18.
+- 2026-12-20: Backtest baseline (tuning dates): Minervini trend template +3.9% avg 63-day excess, beat universe 7/7 dates; Livermore pivot -1.0%; Darvas breakout -5.6% (only ~3 picks/date, noisy). Idea to test next: Darvas/Livermore need volume >=1.5x and RS>=70 filter. Change one thing at a time; keep only if excess rises on tuning dates; then check held-back dates.
