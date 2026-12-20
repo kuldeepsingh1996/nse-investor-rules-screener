@@ -2,8 +2,10 @@
 # Full refresh: fetch -> screen -> rules -> pick -> report -> evals.
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
-export OUT="${OUT:-$D/../output/}"
+OUT="${OUT:-$D/../output/}"
 mkdir -p "$OUT"
+# make OUT absolute: the script cd's into scripts/ below, so a relative path would break
+export OUT="$(cd "$OUT" && pwd)/"
 rm -rf /tmp/data && mkdir -p /tmp/data
 cd "$D"
 python3 -W ignore fetch.py
