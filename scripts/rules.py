@@ -2,7 +2,8 @@ import pandas as pd, numpy as np, json
 df,mkt=pd.read_pickle("/tmp/base.pkl")
 CR=1e7
 def nn(x): return x is not None and not (isinstance(x,float) and np.isnan(x))
-FIN=lambda r: r.sector=="Financial Services"
+# banks/NBFCs: Yahoo reports no current liabilities for them, so use that when the sector lookup failed
+FIN=lambda r: r.sector=="Financial Services" or (r.sector=="n/a" and bool(r.no_cl))
 THEME={"Consumer Cyclical","Consumer Defensive","Financial Services","Healthcare"}
 SIMPLE={"Consumer Defensive","Consumer Cyclical","Industrials","Basic Materials"}
 def R(name, val): return (name, None if val is None else bool(val))

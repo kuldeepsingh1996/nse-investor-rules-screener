@@ -86,7 +86,7 @@ for f in sorted(os.listdir("/tmp/data")):
     rows.append(dict(sym=sym,name=d.get("name") or sym,sector=d.get("sector") or "n/a",industry=d.get("industry") or "n/a",asof=asof,px=px,h52=h52,l52=l52,
       d50=d50,d150=d150,d200=d200,d200_1m=d200_1m,av50=av50,vmax5=vmax5,upvol=upvol,rsraw=rsraw,ret12=ret(251),bh20=bh20,bl20=bl20,bh15=bh15,bl15=bl15,
       r10=r10,r20=r20,r40=r40,r60=r60,roe=roe,roce=roce,de=de,mcap=mcap,ni_cagr=ni_cagr,rev_cagr=rev_cagr,ni_g1=ni_g1,qyoy=qyoy,pe=pe,peg=peg,opm=opm,
-      dil=dil,fcf_pos_all=fcf_pos_all,fcf_last=FCF[max(FCF)] if FCF else None,netcash=netcash,iv=iv,eps=eps,fy=ly,nyrs=len(roe)))
+      dil=dil,fcf_pos_all=fcf_pos_all,fcf_last=FCF[max(FCF)] if FCF else None,netcash=netcash,iv=iv,eps=eps,fy=ly,nyrs=len(roe),no_cl=not CL))
 df=pd.DataFrame(rows)
 df["rs"]=df.rsraw.rank(pct=True)*99
 pd.to_pickle((df,mkt),"/tmp/base.pkl")
